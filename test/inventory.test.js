@@ -5,7 +5,6 @@ import {
   createEvent,
   addTier,
   publishEvent,
-  unpublishEvent,
   bookTickets,
   cancelBooking,
   joinWaitlist,
@@ -46,13 +45,21 @@ describe("inventory", () => {
     it("starts events as drafts", () => {
       assert.equal(event.status, "draft");
     });
+    it("accepts valid ISO dates with years below 100", () => {
+      const oldYearEvent = createEvent(store, {
+        title: "Historical Event",
+        city: "Lagos",
+        startsAt: "0099-01-05",
+      });
 
+      assert.equal(oldYearEvent.startsAt, "0099-01-05T00:00:00.000Z");
+    });
     it("creates events with a new id and hides drafts from the public list", () => {
       const anotherEvent = createEvent(store, {
-        title: "Abuja Tech Meetup",
+        title: "Another Event",
         city: "Abuja",
-        venue: "Conference Hall",
-        startsAt: "2026-12-10T17:00:00Z",
+        startsAt: "2026-12-06",
+        organizerId: "org-2",
       });
 
       assert.ok(anotherEvent.id);
@@ -61,30 +68,38 @@ describe("inventory", () => {
       assert.equal(listEventSummaries(store).length, 0);
     });
 
-    it("rejects missing city and impossible dates without saving an event", () => {
-      const initialCount = store.events.size;
+    it("rejects a missing city without saving an event", () => {
+      const eventsBefore = store.events.size;
 
       throwsCode(
         () =>
           createEvent(store, {
-            title: "Missing City Event",
+            title: "Test",
             city: " ",
-            startsAt: "2026-12-05T17:00:00Z",
+            startsAt: "2026-12-05",
           }),
         "VALIDATION",
       );
 
+      assert.equal(store.events.size, eventsBefore);
+    });
+
+    it("creates a ticket tier with zero sold and the correct available seats", () => {
+      assert.equal(tier.sold, 0);
+      assert.equal(seatsLeft(tier), 3);
+      assert.equal(tier.priceCents, 2500);
+    });
+
+    it("rejects adding a tier to an event that does not exist", () => {
       throwsCode(
         () =>
-          createEvent(store, {
-            title: "Impossible Date Event",
-            city: "Lagos",
-            startsAt: "2026-02-30",
+          addTier(store, "missing-event", {
+            name: "General",
+            priceCents: 2500,
+            capacity: 3,
           }),
-        "VALIDATION",
+        "NOT_FOUND",
       );
-
-      assert.equal(store.events.size, initialCount);
     });
 
     it("rejects a missing title, a bad date and bad numbers", () => {
@@ -111,29 +126,26 @@ describe("inventory", () => {
           addTier(store, event.id, { name: "x", priceCents: 100, capacity: 0 }),
         "VALIDATION",
       );
-    });
-
-    it("creates a ticket tier with zero sold and the correct available seats", () => {
-      const newTier = addTier(store, event.id, {
-        name: "VIP",
-        priceCents: 500000,
-        capacity: 100,
-      });
-
-      assert.equal(newTier.sold, 0);
-      assert.equal(seatsLeft(newTier), 100);
-      assert.equal(newTier.priceCents, 500000);
-    });
-
-    it("rejects adding a tier to an event that does not exist", () => {
       throwsCode(
         () =>
-          addTier(store, "missing-event-id", {
-            name: "General",
-            priceCents: 500000,
-            capacity: 100,
+          createEvent(store, { title: "x", city: "x", startsAt: "12/05/2026" }),
+        "VALIDATION",
+      );
+
+      throwsCode(
+        () =>
+          createEvent(store, { title: "x", city: "x", startsAt: "2026-02-30" }),
+        "VALIDATION",
+      );
+
+      throwsCode(
+        () =>
+          createEvent(store, {
+            title: "x",
+            city: "x",
+            startsAt: "2026-12-05T25:90:00Z",
           }),
-        "NOT_FOUND",
+        "VALIDATION",
       );
     });
 
@@ -144,26 +156,17 @@ describe("inventory", () => {
         startsAt: "2026-12-06",
       });
       throwsCode(() => publishEvent(store, empty.id), "INVALID_STATE");
-      const published = publishEvent(store, event.id);
-
-      assert.equal(published.status, "published");
+      assert.equal(publishEvent(store, event.id).status, "published");
       assert.equal(listEventSummaries(store).length, 1);
       assert.equal(listEventSummaries(store)[0].id, event.id);
-    });
-    it("can unpublish an event", () => {
-      publishEvent(store, event.id);
-
-      const unpublished = unpublishEvent(store, event.id);
-
-      assert.equal(unpublished.status, "draft");
-      assert.equal(listEventSummaries(store).length, 0);
     });
   });
 
   describe("booking", () => {
-    it("reduces the seats left and prices in whole cents", () => {
+    beforeEach(() => {
       publishEvent(store, event.id);
-
+    });
+    it("reduces the seats left and prices in whole cents", () => {
       const booking = bookTickets(store, tier.id, "ada", 2);
       assert.equal(booking.amountCents, 5000);
       assert.equal(booking.status, "pending");
@@ -171,12 +174,9 @@ describe("inventory", () => {
     });
 
     it("rejects a booking bigger than the seats left, and changes nothing", () => {
-      publishEvent(store, event.id);
       bookTickets(store, tier.id, "ada", 2);
       const bookingsBefore = store.bookings.size;
-
       throwsCode(() => bookTickets(store, tier.id, "bayo", 2), "SOLD_OUT");
-
       assert.equal(seatsLeft(tier), 1);
       assert.equal(store.bookings.size, bookingsBefore);
     });
@@ -202,6 +202,9 @@ describe("inventory", () => {
   });
 
   describe("cancelling", () => {
+    beforeEach(() => {
+      publishEvent(store, event.id);
+    });
     it("gives the seats back", () => {
       const booking = bookTickets(store, tier.id, "ada", 2);
       cancelBooking(store, booking.reference);
@@ -221,6 +224,9 @@ describe("inventory", () => {
   });
 
   describe("waitlist", () => {
+    beforeEach(() => {
+      publishEvent(store, event.id);
+    });
     it("only opens when the tier cannot satisfy the request", () => {
       throwsCode(() => joinWaitlist(store, tier.id, "ada", 1), "NOT_SOLD_OUT");
       bookTickets(store, tier.id, "bayo", 3);

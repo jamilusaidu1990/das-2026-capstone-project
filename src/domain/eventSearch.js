@@ -92,6 +92,7 @@ export function filterEvents(
 }
 
 const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const calendarDate = (value) => value.slice(0, 10);
 
 // Tie-breaker so the order is always the same, even when the main keys are equal.
 const byTitleThenId = (a, b) =>
@@ -99,8 +100,10 @@ const byTitleThenId = (a, b) =>
   compareText(a.id, b.id);
 
 const SORTERS = {
-  // ISO date strings sort correctly as plain text, including the time.
-  date: (a, b) => compareText(a.startsAt, b.startsAt) || byTitleThenId(a, b),
+  // Sort by calendar date first, then title and ID for events on the same day.
+  date: (a, b) =>
+    compareText(calendarDate(a.startsAt), calendarDate(b.startsAt)) ||
+    byTitleThenId(a, b),
 
   // Events with no tiers have no price: put them last.
   price: (a, b) => {

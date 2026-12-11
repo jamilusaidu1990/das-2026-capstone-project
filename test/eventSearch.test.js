@@ -174,10 +174,10 @@ describe("event search", () => {
   });
 
   describe("sorting", () => {
-    it("by date (default), earliest first", () => {
+    it("by date (default), earliest first, then title on the same day", () => {
       assert.deepEqual(titles(sortEvents(summaries)), [
-        "Tech Summit",
         "Food Fair",
+        "Tech Summit",
         "Jazz Night",
         "Sold Out Gig",
       ]);
@@ -189,6 +189,25 @@ describe("event search", () => {
         "Jazz Night",
         "Sold Out Gig",
         "Tech Summit",
+      ]);
+    });
+    it("uses title as a tie-breaker for events on the same calendar day", () => {
+      const sameDay = [
+        {
+          id: "event-1",
+          title: "Zebra Event",
+          startsAt: "2026-12-10T09:00:00.000Z",
+        },
+        {
+          id: "event-2",
+          title: "Apple Event",
+          startsAt: "2026-12-10T18:00:00.000Z",
+        },
+      ];
+
+      assert.deepEqual(titles(sortEvents(sameDay, "date")), [
+        "Apple Event",
+        "Zebra Event",
       ]);
     });
     it("uses title as a tie-breaker when prices are equal", () => {
