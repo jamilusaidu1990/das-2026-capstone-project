@@ -41,7 +41,6 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:** The implementation provided the API endpoints, separated services and repositories, mock payment processing, OpenAPI documentation, and tests.
 - **What was wrong (or "nothing"):** During review, minor formatting issues were found in `eventService.js`, `bookingService.js`, and `routes.js`. The in-memory repository and services were reviewed, and the complete API was manually tested with curl. All 98 automated tests passed. The known booking concurrency gap was intentionally left for Build 5, as required.
 
-
 ### Prompt 2: Build 4 test coverage review
 - **What I asked:** Review the Build 4 tests for missing inventory coverage and verify the complete test suite.
 - **What came back:** The review identified missing inventory regression tests and date-validation cases that needed explicit coverage.
@@ -51,3 +50,15 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What I asked:** Perform a final review of the Build 4 implementation, documentation, API behavior, regression tests, and supporting tools before committing.
 - **What came back:** The review covered the domain, services, repository, HTTP routes, OpenAPI document, tests, README, API examples, Hoppscotch collection, and OpenAPI export script. The live `/health`, `/docs`, and `/openapi.json` endpoints were checked. Malformed JSON correctly returned HTTP 400 with `INVALID_JSON`, and the health endpoint remained available afterward. The exported OpenAPI document and Hoppscotch files matched the upstream Build 4 versions.
 - **What was wrong (or "nothing"):** The final test run passed all 105 tests across 23 suites, with no failures or skipped tests. The inventory demo also completed with the expected booking, sold-out, cancellation, and FIFO waitlist behavior. `git diff --check` reported no whitespace errors; only LF/CRLF line-ending warnings appeared. The known concurrent-booking inventory race remains intentionally deferred to Build 5. The OpenAPI booking status schema also includes future statuses (`refunded` and `checked_in`) that are not active Build 4 booking states. No staging, commit, or push was performed.
+
+## Build 5
+
+### Prompt 1: SQLite persistence and overselling fix
+- **What I asked:** Implement Build 5 according to `docs/build-5.md`, including SQLite persistence, database constraints, atomic seat reservation, seed data, and an overselling demonstration.
+- **What came back:** Added the SQLite schema, database connection, SQLite repository, server integration, seed script, overselling demo, and automated tests for persistence, constraints, and concurrent booking.
+- **What was wrong (or "nothing"):** The earlier read-check-write booking flow could oversell tickets under concurrent requests. The demo reproduced the issue with 50 attempts for the final available seat. With the SQLite atomic update, exactly one attempt succeeded and 49 received `SOLD_OUT`; total bookings remained 10 for 10 seats.
+
+### Prompt 2: Build 5 review and verification
+- **What I asked:** Review the Build 5 implementation against the reference and run the existing tests to identify regressions.
+- **What came back:** The review identified differences in event-search timestamp ordering and date validation. The event-search implementation and tests were aligned with the Build 5 reference, and strict ISO date validation was added and reused by event search.
+- **What was wrong (or "nothing"):** The earlier search implementation compared calendar dates rather than full timestamps, and date validation accepted invalid date values. After the corrections, all 150 automated tests passed. The overselling demo confirmed one successful reservation for the final available seat and 49 `SOLD_OUT` responses. The seed script added four published events, and the generated OpenAPI document matched the upstream Build 5 version.
